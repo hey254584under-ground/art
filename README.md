@@ -14,10 +14,16 @@ PCの画面を大きなキャンバスにして、スマホでなぞった軌跡
 
 スマホなしで遊ぶときは「ひとりで描く」を押してください。
 
+## 星を流す（stars.html）
+
+`stars.html` は星版です。使い方は同じで、なぞった軌跡に沿って星が生まれて流れます。
+背景には瞬く星空と、ときどき流れ星が出ます。公開後は
+`https://<ユーザー名>.github.io/fluid_art/stars.html` で開けます。
+
 ## GitHub Pagesへの公開方法
 
 1. GitHubで新しいリポジトリを作る（例: `fluid_art`、Public）
-2. `index.html` と `README.md` をアップロードする
+2. `index.html` と `stars.html` と `README.md` をアップロードする
 3. リポジトリの Settings → Pages → Branch を `main` / `(root)` にして保存
 4. 数分後、`https://<ユーザー名>.github.io/fluid_art/` で開けるようになります
 
