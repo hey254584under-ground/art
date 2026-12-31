@@ -227,8 +227,8 @@ function createFluid(canvas){
   var splatQueue=[];
   try{gl=canvas.getContext("webgl",{alpha:false,depth:false,stencil:false,antialias:false,powerPreference:"high-performance"})
        ||canvas.getContext("experimental-webgl",{alpha:false,depth:false,stencil:false});}catch(e){gl=null;}
-  if(gl&&!initGL()){gl=null;}
-  if(!gl)init2D();
+  /* 初期化は下の変数宣言が済んでから（return直前で）行う。
+     先にinitGLを呼ぶとprograms等が未初期化で例外になり、画面全体が止まる */
 
   /* ---------- 2Dフォールバック ---------- */
   var ctx2=null,trails=[];
@@ -504,6 +504,8 @@ function createFluid(canvas){
     lastT=t;
     if(gl)stepGL(dt);else step2D(dt);
   }
+  try{ if(gl&&!initGL())gl=null; }catch(e){ gl=null; }
+  if(!gl)init2D();
   return{
     mode:function(){return mode;},
     start:function(){if(running)return;running=true;lastT=performance.now();raf=requestAnimationFrame(frame);},
@@ -554,8 +556,13 @@ var isDuplicate=makeDedupe(3000);
 var PEER_PREFIX="fluid-art-v1-";
 /* 参考動画の青〜藍〜紫〜マゼンタ〜ピンクを先に割り当てる */
 var HUES=[0.62,0.72,0.80,0.88,0.94,0.55,0.68,0.98,0.33,0.08];
-var fluid=createFluid($("gl"));
-fluid.resize();fluid.start();
+var fluid;
+try{ fluid=createFluid($("gl")); fluid.resize(); fluid.start(); }
+catch(e){
+  /* 流体が初期化できなくてもボタンや通信は動かす */
+  fluid={mode:function(){return "none";},start:function(){},stop:function(){},
+    resize:function(){},clear:function(){},splat:function(){}};
+}
 
 function memberById(id){for(var i=0;i<members.length;i++)if(members[i].id===id)return members[i];return null;}
 function guestCount(){return members.filter(function(m){return m.id!=="host";}).length;}
