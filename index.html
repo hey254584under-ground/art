@@ -255,7 +255,7 @@ function createFluid(canvas){
     for(var i=trails.length-1;i>=0;i--){
       var t=trails[i];t.life-=dt;
       if(t.life<=0){trails.splice(i,1);continue;}
-      var a=Math.min(1,t.life/1.6)*0.5,r=t.r*(1.6-t.life/2.4);
+      var a=Math.min(1,t.life/1.6)*0.3,r=t.r*(1.6-t.life/2.4);
       var g=ctx2.createRadialGradient(t.x,t.y,0,t.x,t.y,Math.max(2,r));
       g.addColorStop(0,"rgba("+t.rgb+","+a+")");
       g.addColorStop(1,"rgba("+t.rgb+",0)");
@@ -388,7 +388,7 @@ function createFluid(canvas){
       "gl_FragColor=vec4(vel,0.0,1.0);}");
     programs.display=program(F+"uniform sampler2D uTex;uniform vec2 uTexel;"+
       "void main(){vec3 c=bilerp(uTex,vUv,uTexel).rgb;"+
-      "c=1.0-exp(-c*1.35);gl_FragColor=vec4(c,1.0);}");
+      "c=1.0-exp(-c*0.8);gl_FragColor=vec4(c,1.0);}");
     for(var k in programs)if(!programs[k])return false;
     quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,-1,1,1,1,1,-1]),gl.STATIC_DRAW);
