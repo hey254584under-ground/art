@@ -89,8 +89,9 @@ padding:8px 14px;font-size:13px;font-weight:800;display:flex;align-items:center;
 #padControls{position:fixed;z-index:10;left:0;right:0;bottom:0;
 padding:8px 10px calc(10px + env(safe-area-inset-bottom));
 background:linear-gradient(180deg,transparent,rgba(0,0,0,.72) 34%)}
-#swatches{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}
-#swatches::-webkit-scrollbar{display:none}
+.swatches{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}
+.swatches::-webkit-scrollbar{display:none}
+#hostSwatches{margin-top:12px}
 .swatch{flex:none;width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.35);padding:0}
 .swatch.sel{border-color:#fff;transform:scale(1.12)}
 .pad-btns{display:flex;gap:8px;margin-top:6px}
@@ -139,6 +140,7 @@ background:linear-gradient(180deg,transparent,rgba(0,0,0,.72) 34%)}
       </div>
       <ul id="memberList"></ul>
     </div>
+    <div class="swatches" id="hostSwatches" aria-label="色"></div>
     <div class="panel-btns">
       <button class="btn" id="clearBtn" type="button">消す</button>
       <button class="btn" id="fsBtn" type="button">全画面</button>
@@ -152,7 +154,7 @@ background:linear-gradient(180deg,transparent,rgba(0,0,0,.72) 34%)}
   <div id="padHint">なぞって描く</div>
 </div>
 <div id="padControls" hidden>
-  <div id="swatches" aria-label="色"></div>
+  <div class="swatches" id="swatches" aria-label="色"></div>
   <div class="pad-btns">
     <button class="btn" id="padClearBtn" type="button">画面を消して</button>
     <button class="btn danger" id="padLeaveBtn" type="button">退出</button>
@@ -174,7 +176,12 @@ function hsvToRgb(h,s,v){h=((h%1)+1)%1;var i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q
   switch(i%6){case 0:r=v;g=t;b=p;break;case 1:r=q;g=v;b=p;break;case 2:r=p;g=v;b=t;break;
   case 3:r=p;g=q;b=v;break;case 4:r=t;g=p;b=v;break;default:r=v;g=p;b=q;}
   return[r,g,b];}
-function hueCss(h){var c=hsvToRgb(h,0.85,1);return"rgb("+Math.round(c[0]*255)+","+Math.round(c[1]*255)+","+Math.round(c[2]*255)+")";}
+var RAINBOW=-1; /* 色相-1 = 虹色（変わり続ける） */
+function hueCss(h){
+  if(h<0)return"conic-gradient(#ff5c5c,#ffb02e,#ffe95c,#5cff8a,#3aa0ff,#b45cff,#ff5c8a,#ff5c5c)";
+  var c=hsvToRgb(h,0.85,1);return"rgb("+Math.round(c[0]*255)+","+Math.round(c[1]*255)+","+Math.round(c[2]*255)+")";
+}
+function rainbowHue(){return (Date.now()/3600)%1;}
 /* 軌跡バッチ: [{x,y,vx,vy}]（0..1正規化）→ 丸めた平坦配列。点数が多ければ間引く */
 function encodeBatch(points,maxPoints){
   var pts=points||[],max=maxPoints||24,out=[];
@@ -554,8 +561,10 @@ var myHue=0.72,welcomed=false,lastHostMsgAt=0;
 var msgSeq=0,roomTimers=[],foldTimer=null,demoTimer=null,hasTraced=false;
 var isDuplicate=makeDedupe(3000);
 var PEER_PREFIX="fluid-art-v1-";
-/* 参考動画の青〜藍〜紫〜マゼンタ〜ピンクを先に割り当てる */
-var HUES=[0.62,0.72,0.80,0.88,0.94,0.55,0.68,0.98,0.33,0.08];
+/* 参考動画の青〜藍〜紫〜マゼンタ〜ピンクを先に割り当て、次に緑・黄色系 */
+var HUES=[0.62,0.72,0.80,0.88,0.94,0.55,0.42,0.16,0.36,0.11,0.05,0.0];
+/* 選択できる色（先頭が虹色。緑・黄色系を含む） */
+var SWATCHES=[RAINBOW,0.62,0.55,0.50,0.42,0.36,0.30,0.16,0.11,0.05,0.0,0.94,0.88,0.80,0.72];
 var fluid;
 try{ fluid=createFluid($("gl")); fluid.resize(); fluid.start(); }
 catch(e){
@@ -704,22 +713,25 @@ function onGuestMessage(from,kind,data){
   }
   else if(kind==="color"){
     var hue=+data.hue;
-    if(isFinite(hue)){m.hue=((hue%1)+1)%1;broadcastState();}
+    if(hue===RAINBOW){m.hue=RAINBOW;broadcastState();}
+    else if(isFinite(hue)){m.hue=((hue%1)+1)%1;broadcastState();}
   }
   else if(kind==="clear-req"){
     fluid.clear();hasTraced=false;startDemo();
     broadcast("cleared",{by:m.name});toast(m.name+" が画面を消しました");
   }
   else if(kind==="trace"){
-    applyTrace(from,m.hue,decodeBatch(data.pts),!!data.end);
+    applyTrace(from,m.hue,decodeBatch(data.pts),!!data.end,+data.hue);
   }
 }
-function applyTrace(id,hue,points,end){
+function applyTrace(id,hue,points,end,baseHue){
   if(!points.length){if(end)delete strokes[id];return;}
   hasTraced=true;stopDemo();
-  var color=hsvToRgb(hue,0.85,1);
   var prev=strokes[id]||null;
-  points.forEach(function(p){
+  points.forEach(function(p,idx){
+    /* 虹色は点ごとに色相を進めて、軌跡に沿って色が移り変わる */
+    var h=hue===RAINBOW?(((isFinite(baseHue)?baseHue:rainbowHue())+idx*0.012)%1):hue;
+    var color=hsvToRgb(h,0.85,1);
     var y=1-p.y; /* スマホ座標（下向き）→ 流体座標（上向き） */
     if(prev){
       var dx=p.x-prev.x,dy=y-prev.y;
@@ -855,6 +867,7 @@ function enterHostUi(){
   $("homeView").hidden=true;$("pad").hidden=true;
   $("padTop").hidden=true;$("padControls").hidden=true;
   $("hostPanel").hidden=false;
+  buildHostSwatches();
   setFolded(false);
   if(role==="solo"){
     $("panelTitle").textContent="ひとりで描く";
@@ -907,8 +920,9 @@ function renderPadStatus(){
   else if(Date.now()-lastHostMsgAt>35000)el.textContent="通信が途切れています";
   else el.textContent=myName+" ・ 部屋 "+roomCode;
 }
+function currentMyHue(){return myHue===RAINBOW?rainbowHue():myHue;}
 function setMyHue(hue){
-  myHue=((hue%1)+1)%1;
+  myHue=hue===RAINBOW?RAINBOW:((hue%1)+1)%1;
   $("myDot").style.background=hueCss(myHue);
   var sw=$("swatches").children;
   for(var i=0;i<sw.length;i++)
@@ -916,11 +930,12 @@ function setMyHue(hue){
 }
 function buildSwatches(){
   var box=$("swatches");box.innerHTML="";
-  HUES.slice(0,8).forEach(function(hue){
+  SWATCHES.forEach(function(hue){
     var b=document.createElement("button");
     b.type="button";b.className="swatch";b.dataset.hue=hue;
     b.style.background=hueCss(hue);
-    b.setAttribute("aria-label","色を変える");
+    b.setAttribute("aria-label",hue===RAINBOW?"色が変わり続ける（虹色）":"色を変える");
+    b.title=hue===RAINBOW?"虹色":"";
     b.addEventListener("click",function(){
       setMyHue(hue);
       if(role==="guest")sendToHost("color",{hue:hue});
@@ -952,7 +967,29 @@ function stopDemo(){if(demoTimer){clearInterval(demoTimer);demoTimer=null;}}
 /* ---------- ホスト／ソロ画面を直接なぞる ---------- */
 var localPointers={}; /* pointerId -> {x,y,hue} */
 var soloHue=0.66;
-function localHue(){soloHue+=0.0016;if(soloHue>0.95)soloHue=0.55;return soloHue;}
+var localMode=null; /* null=青〜ピンクをゆっくり変化 / RAINBOW=虹色 / 数値=固定色 */
+function localHue(){
+  if(localMode===RAINBOW)return rainbowHue();
+  if(localMode!==null)return localMode;
+  soloHue+=0.0016;if(soloHue>0.95)soloHue=0.55;return soloHue;
+}
+function buildHostSwatches(){
+  var box=$("hostSwatches");box.innerHTML="";
+  SWATCHES.forEach(function(hue){
+    var b=document.createElement("button");
+    b.type="button";b.className="swatch"+(localMode===hue?" sel":"");b.dataset.hue=hue;
+    b.style.background=hueCss(hue);
+    b.setAttribute("aria-label",hue===RAINBOW?"色が変わり続ける（虹色）":"色を変える");
+    b.title=hue===RAINBOW?"虹色":"";
+    b.addEventListener("click",function(){
+      localMode=hue;
+      var sw=box.children;
+      for(var i=0;i<sw.length;i++)
+        sw[i].classList.toggle("sel",parseFloat(sw[i].dataset.hue)===hue);
+    });
+    box.appendChild(b);
+  });
+}
 function bindStagePointer(){
   var canvas=$("gl");
   canvas.addEventListener("pointerdown",function(ev){
@@ -1028,7 +1065,7 @@ function flushTrace(end){
   var pts=encodeBatch(traceBuffer,peerOpen?24:14);
   traceBuffer=[];
   lastTraceSentAt=now;
-  sendToHost("trace",{pts:pts,end:!!end});
+  sendToHost("trace",{pts:pts,end:!!end,hue:currentMyHue()});
 }
 function queueTracePoint(x,y,vx,vy){
   traceBuffer.push({x:x,y:y,vx:vx,vy:vy});
@@ -1043,7 +1080,7 @@ function bindPadPointer(){
     pad.setPointerCapture&&pad.setPointerCapture(ev.pointerId);
     var x=ev.clientX/window.innerWidth,y=ev.clientY/window.innerHeight;
     padLast={x:x,y:y};padLastT=performance.now();
-    var c=hsvToRgb(myHue,0.85,1);
+    var c=hsvToRgb(currentMyHue(),0.85,1);
     padTrail.push({x:ev.clientX*(pad.width/window.innerWidth),
       y:ev.clientY*(pad.height/window.innerHeight),breakBefore:true,
       rgb:Math.round(c[0]*255)+","+Math.round(c[1]*255)+","+Math.round(c[2]*255)});
@@ -1055,7 +1092,7 @@ function bindPadPointer(){
     var x=ev.clientX/window.innerWidth,y=ev.clientY/window.innerHeight;
     var now=performance.now(),dt=Math.max(1,now-padLastT)/1000;
     var vx=padLast?(x-padLast.x)/dt:0,vy=padLast?(y-padLast.y)/dt:0;
-    var c=hsvToRgb(myHue,0.85,1);
+    var c=hsvToRgb(currentMyHue(),0.85,1);
     padTrail.push({x:ev.clientX*(pad.width/window.innerWidth),
       y:ev.clientY*(pad.height/window.innerHeight),
       rgb:Math.round(c[0]*255)+","+Math.round(c[1]*255)+","+Math.round(c[2]*255)});
