@@ -312,8 +312,12 @@ function createFluid(canvas){
     for(var s=stars.length-1;s>=0;s--){
       var st=stars[s];st.age+=dt;
       if(st.age>st.life){stars.splice(s,1);continue;}
+      if(st.age<0)continue; /* 出現タイミングをずらす */
       st.x+=st.vx*dt;st.y+=st.vy*dt;
-      st.vx*=0.985;st.vy=st.vy*0.985+H*0.012*dt; /* ゆっくり沈む */
+      /* うねる流れに乗せて、形をさらに崩す */
+      st.vx+=Math.sin(st.y*0.008+t/1400)*W*0.02*dt;
+      st.vy+=Math.cos(st.x*0.008+t/1700)*H*0.02*dt;
+      st.vx*=0.99;st.vy=st.vy*0.99+H*0.008*dt; /* ゆっくり沈む */
       var lf=st.age/st.life;
       var alpha=Math.sin(Math.PI*Math.min(1,lf))*st.bright;
       alpha*=0.75+0.25*Math.sin(t/90+st.phase);
@@ -336,15 +340,19 @@ function createFluid(canvas){
               Math.round(clamp(color[1]*0.55+0.45,0,1)*255)+","+
               Math.round(clamp(color[2]*0.55+0.45,0,1)*255);
       for(var i=0;i<count;i++){
-        var ang=Math.random()*6.283,spread=Math.random()*0.016;
+        /* 何を描いたか分からないよう、位置・向き・出現タイミングを大きく崩す。
+           軌跡は「だいたいこの辺が光る」程度にしか残らない */
+        var ox=(Math.random()+Math.random()-1)*0.085;
+        var oy=(Math.random()+Math.random()-1)*0.085;
+        var ang=Math.random()*6.283,drift=0.02+Math.random()*0.06;
         stars.push({
-          x:(x+Math.cos(ang)*spread)*W,
-          y:(1-(y+Math.sin(ang)*spread))*H,
-          vx:(dx*W*1.6)+(Math.random()-0.5)*W*0.03,
-          vy:(-dy*H*1.6)+(Math.random()-0.5)*H*0.03,
+          x:(x+ox)*W,
+          y:(1-(y+oy))*H,
+          vx:dx*W*0.35+Math.cos(ang)*W*drift,
+          vy:-dy*H*0.35+Math.sin(ang)*H*drift,
           r:0.8+Math.random()*1.9,
-          life:1.6+Math.random()*2.2,age:0,
-          bright:0.55+Math.random()*0.45,
+          life:2.4+Math.random()*2.6,age:-Math.random()*0.9,
+          bright:0.5+Math.random()*0.5,
           phase:Math.random()*6.283,
           flare:Math.random()<0.22,
           rgb:rgb});
