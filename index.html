@@ -1029,21 +1029,25 @@ function resizePad(){
   padCtx=pad.getContext("2d");
   padCtx.fillStyle="#000";padCtx.fillRect(0,0,pad.width,pad.height);
 }
+var PAD_TRAIL_MS=650; /* スマホ側の軌跡はすぐ消える */
 function drawPadTrail(){
   requestAnimationFrame(drawPadTrail);
   if(role!=="guest"||!padCtx)return;
-  var pad=$("pad");
-  padCtx.globalCompositeOperation="destination-out";
-  padCtx.fillStyle="rgba(0,0,0,0.045)";
+  var pad=$("pad"),now=performance.now();
+  while(padTrail.length&&now-padTrail[0].t>PAD_TRAIL_MS)padTrail.shift();
+  /* 毎フレーム真っ黒に戻して、直近の軌跡だけを薄く描き直す */
+  padCtx.globalCompositeOperation="source-over";
+  padCtx.fillStyle="#000";
   padCtx.fillRect(0,0,pad.width,pad.height);
   padCtx.globalCompositeOperation="lighter";
   padCtx.lineCap="round";padCtx.lineJoin="round";
   for(var i=1;i<padTrail.length;i++){
     var a=padTrail[i-1],b=padTrail[i];
     if(b.breakBefore)continue;
-    padCtx.strokeStyle="rgba("+b.rgb+",0.55)";
+    var fade=Math.max(0,1-(now-b.t)/PAD_TRAIL_MS);
+    padCtx.strokeStyle="rgba("+b.rgb+","+(0.55*fade).toFixed(3)+")";
     padCtx.lineWidth=Math.max(6,pad.width*0.028);
-    padCtx.shadowColor="rgba("+b.rgb+",0.9)";
+    padCtx.shadowColor="rgba("+b.rgb+","+(0.9*fade).toFixed(3)+")";
     padCtx.shadowBlur=pad.width*0.045;
     padCtx.beginPath();padCtx.moveTo(a.x,a.y);padCtx.lineTo(b.x,b.y);padCtx.stroke();
   }
@@ -1082,7 +1086,7 @@ function bindPadPointer(){
     padLast={x:x,y:y};padLastT=performance.now();
     var c=hsvToRgb(currentMyHue(),0.85,1);
     padTrail.push({x:ev.clientX*(pad.width/window.innerWidth),
-      y:ev.clientY*(pad.height/window.innerHeight),breakBefore:true,
+      y:ev.clientY*(pad.height/window.innerHeight),breakBefore:true,t:performance.now(),
       rgb:Math.round(c[0]*255)+","+Math.round(c[1]*255)+","+Math.round(c[2]*255)});
     queueTracePoint(x,y,0,0);
     ev.preventDefault();
@@ -1094,7 +1098,7 @@ function bindPadPointer(){
     var vx=padLast?(x-padLast.x)/dt:0,vy=padLast?(y-padLast.y)/dt:0;
     var c=hsvToRgb(currentMyHue(),0.85,1);
     padTrail.push({x:ev.clientX*(pad.width/window.innerWidth),
-      y:ev.clientY*(pad.height/window.innerHeight),
+      y:ev.clientY*(pad.height/window.innerHeight),t:now,
       rgb:Math.round(c[0]*255)+","+Math.round(c[1]*255)+","+Math.round(c[2]*255)});
     queueTracePoint(x,y,clamp(vx,-3,3),clamp(vy,-3,3));
     padLast={x:x,y:y};padLastT=now;
